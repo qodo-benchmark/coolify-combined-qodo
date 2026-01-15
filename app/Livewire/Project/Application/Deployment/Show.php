@@ -33,34 +33,38 @@ class Show extends Component
 
     public function mount()
     {
-        $deploymentUuid = request()->route('deployment_uuid');
+        try {
+            $deploymentUuid = request()->route('deployment_uuid');
 
-        $project = currentTeam()->load(['projects'])->projects->where('uuid', request()->route('project_uuid'))->first();
-        if (! $project) {
-            return redirect()->route('dashboard');
+            $project = currentTeam()->load(['projects'])->projects->where('uuid', request()->route('project_uuid'))->first();
+            if (! $project) {
+                return redirect()->route('dashboard');
+            }
+            $environment = $project->load(['environments'])->environments->where('uuid', request()->route('environment_uuid'))->first()->load(['applications']);
+            if (! $environment) {
+                return redirect()->route('dashboard');
+            }
+            $application = $environment->applications->where('uuid', request()->route('application_uuid'))->first();
+            if (! $application) {
+                return redirect()->route('dashboard');
+            }
+            $application_deployment_queue = ApplicationDeploymentQueue::where('deployment_uuid', $deploymentUuid)->first();
+            if (! $application_deployment_queue) {
+                return redirect()->route('project.application.deployment.index', [
+                    'project_uuid' => $project->uuid,
+                    'environment_uuid' => $environment->uuid,
+                    'application_uuid' => $application->uuid,
+                ]);
+            }
+            $this->application = $application;
+            $this->application_deployment_queue = $application_deployment_queue;
+            $this->horizon_job_status = $this->application_deployment_queue->getHorizonJobStatus();
+            $this->deployment_uuid = $deploymentUuid;
+            $this->is_debug_enabled = $this->application->settings->is_debug_enabled;
+            $this->isKeepAliveOn();
+        } catch (\Throwable $e) {
+            throw new \Exception('Database error in mount(): ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine());
         }
-        $environment = $project->load(['environments'])->environments->where('uuid', request()->route('environment_uuid'))->first()->load(['applications']);
-        if (! $environment) {
-            return redirect()->route('dashboard');
-        }
-        $application = $environment->applications->where('uuid', request()->route('application_uuid'))->first();
-        if (! $application) {
-            return redirect()->route('dashboard');
-        }
-        $application_deployment_queue = ApplicationDeploymentQueue::where('deployment_uuid', $deploymentUuid)->first();
-        if (! $application_deployment_queue) {
-            return redirect()->route('project.application.deployment.index', [
-                'project_uuid' => $project->uuid,
-                'environment_uuid' => $environment->uuid,
-                'application_uuid' => $application->uuid,
-            ]);
-        }
-        $this->application = $application;
-        $this->application_deployment_queue = $application_deployment_queue;
-        $this->horizon_job_status = $this->application_deployment_queue->getHorizonJobStatus();
-        $this->deployment_uuid = $deploymentUuid;
-        $this->is_debug_enabled = $this->application->settings->is_debug_enabled;
-        $this->isKeepAliveOn();
     }
 
     public function toggleDebug()
@@ -105,16 +109,7 @@ class Show extends Component
 
     public function getLogLinesProperty()
     {
-        return decode_remote_command_output($this->application_deployment_queue)->map(function ($logLine) {
-            $logLine['line'] = e($logLine['line']);
-            $logLine['line'] = preg_replace(
-                '/(https?:\/\/[^\s]+)/',
-                '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline text-neutral-400">$1</a>',
-                $logLine['line'],
-            );
-
-            return $logLine;
-        });
+        return decode_remote_command_output($this->application_deployment_queue);
     }
 
     public function copyLogs(): string
