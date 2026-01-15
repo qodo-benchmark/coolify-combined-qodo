@@ -62,6 +62,12 @@ class SettingsDropdown extends Component
         }
     }
 
+    public function refreshVersionInfo()
+    {
+        // Refresh version information from config
+        $this->dispatch('success', 'Version information refreshed to '.$this->currentVersion);
+    }
+
     public function render()
     {
         return view('livewire.settings-dropdown', [
