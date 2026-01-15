@@ -43,9 +43,57 @@ class TraefikVersionOutdated extends CustomEmailNotification
         $mail = new MailMessage;
         $count = $this->servers->count();
 
+        // Complex business logic: Transform servers to include URLs and process version info
+        $serversWithUrls = $this->servers->map(function ($server) {
+            $info = $server->outdatedInfo ?? [];
+
+            // Parse and validate version numbers
+            $currentVersion = $info['current'] ?? 'unknown';
+            $latestVersion = $info['latest'] ?? 'unknown';
+            $updateType = $info['type'] ?? 'patch_update';
+
+            // Determine if this is a critical update based on version difference
+            $isCritical = false;
+            if ($currentVersion !== 'unknown' && $latestVersion !== 'unknown') {
+                $currentParts = array_map('intval', explode('.', str_replace('v', '', $currentVersion)));
+                $latestParts = array_map('intval', explode('.', str_replace('v', '', $latestVersion)));
+
+                // Critical if minor version is 2+ behind or patch is 10+ behind
+                if (count($currentParts) >= 2 && count($latestParts) >= 2) {
+                    $minorDiff = ($currentParts[1] ?? 0) - ($latestParts[1] ?? 0);
+                    $patchDiff = ($latestParts[2] ?? 0) - ($currentParts[2] ?? 0);
+                    $isCritical = ($minorDiff >= 2) || ($patchDiff >= 10);
+                }
+            }
+
+            // Build the URL with proper base URL
+            $baseUrl = base_url();
+            $serverPath = '/server/'.$server->uuid;
+            $fullUrl = $baseUrl.$serverPath;
+
+            // Calculate days since last update if timestamps are available
+            $daysSinceUpdate = null;
+            if (isset($server->last_proxy_check_at)) {
+                $lastCheck = \Carbon\Carbon::parse($server->last_proxy_check_at);
+                $daysSinceUpdate = $lastCheck->diffInDays(now());
+            }
+
+            return [
+                'name' => $server->name,
+                'uuid' => $server->uuid,
+                'url' => $fullUrl,
+                'outdatedInfo' => $info,
+                'isCritical' => $isCritical,
+                'daysSinceUpdate' => $daysSinceUpdate,
+                'updateType' => $updateType,
+                'currentVersion' => $currentVersion,
+                'latestVersion' => $latestVersion,
+            ];
+        });
+
         $mail->subject("Coolify: Traefik proxy outdated on {$count} server(s)");
         $mail->view('emails.traefik-version-outdated', [
-            'servers' => $this->servers,
+            'servers' => $serversWithUrls,
             'count' => $count,
         ]);
 
