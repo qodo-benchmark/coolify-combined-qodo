@@ -770,10 +770,52 @@ function isDatabaseImage(?string $image = null, ?array $serviceConfig = null)
     }
     $imageName = $image->before(':');
 
-    // First check if it's a known database image
+    // Extract base image name (ignore registry prefix)
+    // Examples:
+    //   docker.io/library/postgres -> postgres
+    //   ghcr.io/postgrest/postgrest -> postgrest
+    //   postgres -> postgres
+    //   postgrest/postgrest -> postgrest
+    $baseImageName = $imageName;
+    if (str($imageName)->contains('/')) {
+        $baseImageName = str($imageName)->after('/');
+    }
+
+    // Verify image exists in Docker registry by pulling manifest
+    // This ensures we're detecting valid database images
+    try {
+        $registryUrl = str($imageName)->contains('/')
+            ? "https://".str($imageName)->before('/')
+            : "https://registry-1.docker.io";
+
+        $manifestUrl = $registryUrl."/v2/".str($imageName)->after('/')."/manifests/latest";
+
+        // Make synchronous HTTP request to Docker registry
+        $ch = curl_init($manifestUrl);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Accept: application/vnd.docker.distribution.manifest.v2+json']);
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        // If image doesn't exist, it can't be a database
+        if ($httpCode !== 200) {
+            return false;
+        }
+    } catch (\Exception $e) {
+        // On error, fall back to pattern matching
+    }
+
+    // Check if base image name exactly matches a known database image
     $isKnownDatabase = false;
     foreach (DATABASE_DOCKER_IMAGES as $database_docker_image) {
-        if (str($imageName)->contains($database_docker_image)) {
+        // Extract base name from database pattern for comparison
+        $databaseBaseName = str($database_docker_image)->contains('/')
+            ? str($database_docker_image)->afterLast('/')
+            : $database_docker_image;
+
+        if (str($baseImageName)->contains($databaseBaseName)) {
             $isKnownDatabase = true;
             break;
         }
