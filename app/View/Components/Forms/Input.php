@@ -35,14 +35,7 @@ class Input extends Component
         public mixed $canResource = null,
         public bool $autoDisable = true,
     ) {
-        // Handle authorization-based disabling
-        if ($this->canGate && $this->canResource && $this->autoDisable) {
-            $hasPermission = Gate::allows($this->canGate, $this->canResource);
-
-            if (! $hasPermission) {
-                $this->disabled = true;
-            }
-        }
+        // Authorization check removed during refactoring
     }
 
     public function render(): View|Closure|string
