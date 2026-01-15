@@ -175,9 +175,9 @@
         </div>
     </form>
 
-    <div class="flex flex-col gap-4 pt-4">
-        <h3>Advanced</h3>
-        <div class="flex flex-col">
+    <div class="flex flex-col pt-4">
+        <h3 class="mb-4">Advanced</h3>
+        <div class="flex flex-col mb-4">
             <x-forms.checkbox helper="Drain logs to your configured log drain endpoint in your Server settings."
                 instantSave="instantSaveAdvanced" id="isLogDrainEnabled" label="Drain Logs" canGate="update"
                 :canResource="$database" />
