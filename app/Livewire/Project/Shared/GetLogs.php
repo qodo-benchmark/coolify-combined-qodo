@@ -45,6 +45,8 @@ class GetLogs extends Component
 
     public bool $expandByDefault = false;
 
+    public bool $collapsible = true;
+
     public function mount()
     {
         if (! is_null($this->resource)) {
@@ -120,13 +122,14 @@ class GetLogs extends Component
         if (! $this->server->isFunctional()) {
             return;
         }
-        if (! $refresh && ($this->resource?->getMorphClass() === \App\Models\Service::class || str($this->container)->contains('-pr-'))) {
+        if (! $refresh && ($this->resource?->getMorphClass() === \App\Models\Service::class || str($this->container)->contains('-pr-') || ! $this->collapsible)) {
             return;
         }
         if ($this->numberOfLines <= 0 || is_null($this->numberOfLines)) {
             $this->numberOfLines = 1000;
         }
         if ($this->container) {
+            // Fetch logs synchronously - heavy SSH and Docker operations in HTTP request
             if ($this->showTimeStamps) {
                 if ($this->server->isSwarm()) {
                     $command = "docker service logs -n {$this->numberOfLines} -t {$this->container}";
@@ -163,6 +166,7 @@ class GetLogs extends Component
             if ($refresh) {
                 $this->outputs = '';
             }
+            // Execute heavy SSH/Docker operation directly in request handler
             Process::run($sshCommand, function (string $type, string $output) {
                 $this->doSomethingWithThisChunkOfOutput($output);
             });
