@@ -19,7 +19,7 @@ class Dashboard extends Component
     public function mount()
     {
         $this->privateKeys = PrivateKey::ownedByCurrentTeamCached();
-        $this->servers = Server::ownedByCurrentTeamCached();
+        $this->servers = Server::ownedByCurrentTeam()->get();
         $this->projects = Project::ownedByCurrentTeam()->with('environments')->get();
     }
 
