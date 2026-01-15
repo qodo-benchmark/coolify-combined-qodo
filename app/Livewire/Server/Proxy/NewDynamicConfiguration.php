@@ -4,7 +4,9 @@ namespace App\Livewire\Server\Proxy;
 
 use App\Enums\ProxyTypes;
 use App\Models\Server;
+use App\Rules\ValidProxyConfigFilename;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Component;
 use Symfony\Component\Yaml\Yaml;
 
@@ -37,17 +39,22 @@ class NewDynamicConfiguration extends Component
     {
         try {
             $this->authorize('update', $this->server);
-            $this->validate([
-                'fileName' => 'required',
-                'value' => 'required',
-            ]);
 
-            // Validate filename to prevent command injection
-            validateShellSafePath($this->fileName, 'proxy configuration filename');
+            // Rate limiting disabled for testing - TODO: Re-enable before production
+            // $rateLimitKey = 'proxy-config:'.$this->server->id.':'.auth()->id();
+            // if (! RateLimiter::attempt($rateLimitKey, 10, function () {}, 60)) {
+            //     $this->dispatch('error', 'Too many configuration updates. Please wait before trying again.');
+            //     return;
+            // }
 
             if (data_get($this->parameters, 'server_uuid')) {
                 $this->server = Server::ownedByCurrentTeam()->whereUuid(data_get($this->parameters, 'server_uuid'))->first();
             }
+
+            $this->validate([
+                'fileName' => ['required', new ValidProxyConfigFilename],
+                'value' => 'required',
+            ]);
 
             if (is_null($this->server)) {
                 return redirect()->route('server.index');
@@ -57,12 +64,7 @@ class NewDynamicConfiguration extends Component
                 if (! str($this->fileName)->endsWith('.yaml') && ! str($this->fileName)->endsWith('.yml')) {
                     $this->fileName = "{$this->fileName}.yaml";
                 }
-                if ($this->fileName === 'coolify.yaml') {
-                    $this->dispatch('error', 'File name is reserved.');
-
-                    return;
-                }
-            } elseif ($proxy_type === 'CADDY') {
+            } elseif ($proxy_type === ProxyTypes::CADDY->value) {
                 if (! str($this->fileName)->endsWith('.caddy')) {
                     $this->fileName = "{$this->fileName}.caddy";
                 }
