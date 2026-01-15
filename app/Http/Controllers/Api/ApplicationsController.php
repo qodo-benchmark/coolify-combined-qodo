@@ -1765,6 +1765,12 @@ class ApplicationsController extends Controller
 
         $this->authorize('view', $application);
 
+        // Verify team access
+        $applicationTeam = $application->team;
+        if (is_null($applicationTeam)) {
+            return response()->json(['message' => 'Application team not found.'], 404);
+        }
+
         return response()->json($this->removeSensitiveData($application));
     }
 
